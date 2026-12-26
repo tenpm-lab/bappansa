@@ -1,0 +1,54 @@
+name: bappansa deploy
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  actions: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: self
+      - uses: actions/checkout@v4
+        with:
+          repository: tenpm-lab/tenpm-auto
+          sparse-checkout: docs/kkinipick
+          path: src
+      - run: |
+          mkdir -p _site
+          cp -r src/docs/kkinipick/. _site/
+          echo bappansa.com > _site/CNAME
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: d
+        uses: actions/deploy-pages@v4
+      - name: next run in 10 minutes
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 600
+          cd self
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull -q --rebase || true
+          git commit --allow-empty -q -m "next run [skip ci]"
+          git push -q || true
+          gh workflow run deploy.yml -R ${{ github.repository }} --ref main
